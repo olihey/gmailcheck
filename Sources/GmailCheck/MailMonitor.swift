@@ -16,6 +16,7 @@ final class MailMonitor {
 
     private var pollTask: Task<Void, Never>?
     private var knownMessageIds: Set<String> = []
+    private var latestUnreadIds: [String] = []
     private var previewCache: [String: EmailPreview] = [:]
     private var hasCompletedInitialSync = false
     private var isChecking = false
@@ -55,13 +56,20 @@ final class MailMonitor {
 
     func resetBaseline() {
         knownMessageIds.removeAll()
+        latestUnreadIds.removeAll()
         previewCache.removeAll()
         hasCompletedInitialSync = false
+    }
+
+    /// Returns already-cached unread previews in newest-first order for instant popover rendering.
+    var cachedUnreadEmails: [EmailPreview] {
+        latestUnreadIds.compactMap { previewCache[$0] }
     }
 
     /// Loads previews for all unread inbox messages (newest first), reusing cached metadata when available.
     func fetchAllUnreadPreviews() async throws -> (emails: [EmailPreview], totalUnreadCount: Int) {
         let ids = try await gmail.fetchAllUnreadInboxIds(limit: 100)
+        latestUnreadIds = ids
         let missingIds = ids.filter { previewCache[$0] == nil }
         if !missingIds.isEmpty {
             let fetched = await gmail.fetchMessagePreviews(ids: missingIds)
@@ -83,6 +91,18 @@ final class MailMonitor {
             exactCount = ordered.count
         }
         return (ordered, exactCount)
+    }
+
+    private func warmPreviewCache(for ids: [String]) {
+        let missing = ids.filter { previewCache[$0] == nil }
+        guard !missing.isEmpty else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            let fetched = await self.gmail.fetchMessagePreviews(ids: missing)
+            for preview in fetched {
+                self.previewCache[preview.id] = preview
+            }
+        }
     }
 
     func checkNow() async {
@@ -109,11 +129,13 @@ final class MailMonitor {
             }
 
             let summary = try await gmail.fetchUnreadInboxSummary()
+            latestUnreadIds = summary.messageIds
 
             if !hasCompletedInitialSync {
                 knownMessageIds = Set(summary.messageIds)
                 hasCompletedInitialSync = true
                 currentState = .active(email: email, unreadCount: summary.unreadCount)
+                warmPreviewCache(for: summary.messageIds)
                 return
             }
 
@@ -136,6 +158,7 @@ final class MailMonitor {
                     onNewEmail?(preview)
                 }
             }
+            warmPreviewCache(for: summary.messageIds)
         } catch let error as GmailCheckError {
             switch error {
             case .notConfigured, .notSignedIn:
@@ -162,6 +185,7 @@ final class MailMonitor {
             try await gmail.delete(messageId: email.id)
         }
         previewCache.removeValue(forKey: email.id)
+        latestUnreadIds.removeAll { $0 == email.id }
         // Optimistically decrement unread count, then refresh exact count from Gmail.
         if case .active(let emailAddress, let count) = currentState, count > 0 {
             currentState = .active(email: emailAddress, unreadCount: count - 1)

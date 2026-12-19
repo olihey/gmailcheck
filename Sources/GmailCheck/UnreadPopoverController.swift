@@ -18,6 +18,10 @@ private final class UnreadEmailCardView: NSView {
     private var actionButtons: [ToastActionButton] = []
     private var snippetLabel: NSTextField?
 
+    static let cardWidth: CGFloat = 370
+    // 370 card width - (4+4 preview inset) - (7+7 label inset) = 348
+    private static let textMaxWidth: CGFloat = 348
+
     init(
         email: EmailPreview,
         onOpen: @escaping (EmailPreview) -> Void,
@@ -59,13 +63,16 @@ private final class UnreadEmailCardView: NSView {
         senderLabel.translatesAutoresizingMaskIntoConstraints = false
         senderLabel.font = NSFont.systemFont(ofSize: 12.5, weight: .semibold)
         senderLabel.textColor = .labelColor
+        senderLabel.usesSingleLineMode = true
         senderLabel.lineBreakMode = .byTruncatingTail
+        senderLabel.cell?.truncatesLastVisibleLine = true
         senderLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         let timeLabel = NSTextField(labelWithString: ToastController.relativeTimeString(for: email.receivedAt))
         timeLabel.translatesAutoresizingMaskIntoConstraints = false
         timeLabel.font = NSFont.systemFont(ofSize: 11, weight: .regular)
         timeLabel.textColor = .tertiaryLabelColor
+        timeLabel.usesSingleLineMode = true
         timeLabel.setContentHuggingPriority(.required, for: .horizontal)
         timeLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
 
@@ -73,8 +80,11 @@ private final class UnreadEmailCardView: NSView {
         subjectLabel.translatesAutoresizingMaskIntoConstraints = false
         subjectLabel.font = NSFont.systemFont(ofSize: 12, weight: .medium)
         subjectLabel.textColor = .labelColor
+        subjectLabel.usesSingleLineMode = true
         subjectLabel.lineBreakMode = .byTruncatingTail
         subjectLabel.maximumNumberOfLines = 1
+        subjectLabel.cell?.truncatesLastVisibleLine = true
+        subjectLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         let snippetText = email.snippet.isEmpty ? email.senderEmail : email.snippet
         let snippet = NSTextField(wrappingLabelWithString: snippetText)
@@ -83,6 +93,9 @@ private final class UnreadEmailCardView: NSView {
         snippet.textColor = .secondaryLabelColor
         snippet.lineBreakMode = .byTruncatingTail
         snippet.maximumNumberOfLines = 2
+        snippet.cell?.truncatesLastVisibleLine = true
+        snippet.preferredMaxLayoutWidth = Self.textMaxWidth
+        snippet.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         self.snippetLabel = snippet
 
         [iconView, senderLabel, timeLabel, subjectLabel, snippet].forEach { previewArea.addSubview($0) }
@@ -116,14 +129,16 @@ private final class UnreadEmailCardView: NSView {
         buttonStack.translatesAutoresizingMaskIntoConstraints = false
         buttonStack.orientation = .horizontal
         buttonStack.alignment = .centerY
-        buttonStack.distribution = .equalSpacing
-        buttonStack.spacing = 6
+        buttonStack.distribution = .fillEqually
+        buttonStack.spacing = 4
 
         addSubview(previewArea)
         addSubview(divider)
         addSubview(buttonStack)
 
         NSLayoutConstraint.activate([
+            widthAnchor.constraint(equalToConstant: Self.cardWidth),
+
             previewArea.topAnchor.constraint(equalTo: topAnchor, constant: 4),
             previewArea.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
             previewArea.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
@@ -154,8 +169,8 @@ private final class UnreadEmailCardView: NSView {
             divider.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
 
             buttonStack.topAnchor.constraint(equalTo: divider.bottomAnchor, constant: 3),
-            buttonStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
-            buttonStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
+            buttonStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+            buttonStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
             buttonStack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -5),
             buttonStack.heightAnchor.constraint(equalToConstant: 26)
         ])
@@ -198,46 +213,80 @@ private final class UnreadListViewController: NSViewController {
     private let emptyLabel = NSTextField(labelWithString: "")
 
     private var cards: [UnreadEmailCardView] = []
-    private static let popoverWidth: CGFloat = 390
+    private(set) var displayedIds: [String] = []
+
+    static let popoverWidth: CGFloat = 390
     private static let headerHeight: CGFloat = 46
     private static let maxHeight: CGFloat = 520
+    private static let estimatedCardHeight: CGFloat = 114
+    private static let verticalPadding: CGFloat = 10
 
     override func loadView() {
-        let root = NSView(frame: NSRect(x: 0, y: 0, width: Self.popoverWidth, height: 220))
+        let root = NSView(frame: NSRect(x: 0, y: 0, width: Self.popoverWidth, height: 180))
         self.view = root
         buildUI(in: root)
     }
 
-    func showLoading(expectedCount: Int) {
-        titleLabel.stringValue = expectedCount > 0 ? "Unread (\(expectedCount))" : "Unread"
-        spinner.startAnimation(nil)
-        if cards.isEmpty {
+    func prepareBeforeShow(cachedEmails: [EmailPreview], expectedCount: Int) -> NSSize {
+        _ = view // Ensure view hierarchy exists before measuring.
+        let size: NSSize
+        if !cachedEmails.isEmpty {
+            applyEmails(cachedEmails)
+            spinner.startAnimation(nil)
+            size = layoutDocumentAndMeasurePopoverSize()
+        } else {
+            clearCards()
+            titleLabel.stringValue = expectedCount > 0 ? "Unread (\(expectedCount))" : "Unread"
+            spinner.startAnimation(nil)
             emptyLabel.stringValue = "Loading unread messages…"
             emptyLabel.textColor = .secondaryLabelColor
             emptyLabel.isHidden = false
-            updatePreferredSize()
+            documentView.frame = NSRect(x: 0, y: 0, width: Self.popoverWidth, height: 100)
+            let estimated = min(
+                Self.maxHeight,
+                max(140, Self.headerHeight + 20 + CGFloat(max(1, expectedCount)) * (Self.estimatedCardHeight + 8))
+            )
+            size = NSSize(width: Self.popoverWidth, height: estimated)
         }
+        preferredContentSize = size
+        documentView.scroll(.zero)
+        return size
+    }
+
+    func finishRefresh(with emails: [EmailPreview]) {
+        spinner.stopAnimation(nil)
+        let newIds = emails.map(\.id)
+        if newIds == displayedIds && !cards.isEmpty {
+            titleLabel.stringValue = "Unread (\(emails.count))"
+            return
+        }
+        applyEmails(emails)
+        let newSize = layoutDocumentAndMeasurePopoverSize()
+        preferredContentSize = newSize
+        onPreferredSizeChange?(newSize)
     }
 
     func showError(_ message: String) {
         spinner.stopAnimation(nil)
-        clearCards()
-        emptyLabel.stringValue = message
-        emptyLabel.textColor = .systemRed
-        emptyLabel.isHidden = false
-        updatePreferredSize()
+        if cards.isEmpty {
+            emptyLabel.stringValue = message
+            emptyLabel.textColor = .systemRed
+            emptyLabel.isHidden = false
+            let errSize = NSSize(width: Self.popoverWidth, height: 150)
+            preferredContentSize = errSize
+            onPreferredSizeChange?(errSize)
+        }
     }
 
-    func updateEmails(_ emails: [EmailPreview]) {
-        spinner.stopAnimation(nil)
+    private func applyEmails(_ emails: [EmailPreview]) {
         clearCards()
+        displayedIds = emails.map(\.id)
 
         if emails.isEmpty {
             titleLabel.stringValue = "Unread (0)"
             emptyLabel.stringValue = "No unread messages."
             emptyLabel.textColor = .secondaryLabelColor
             emptyLabel.isHidden = false
-            updatePreferredSize()
             return
         }
 
@@ -260,15 +309,13 @@ private final class UnreadListViewController: NSViewController {
             )
             cards.append(card)
             listStack.addArrangedSubview(card)
-            card.widthAnchor.constraint(equalTo: listStack.widthAnchor).isActive = true
         }
-
-        updatePreferredSize()
     }
 
     private func removeCard(_ card: UnreadEmailCardView) {
         guard let index = cards.firstIndex(where: { $0 === card }) else { return }
         cards.remove(at: index)
+        displayedIds.removeAll { $0 == card.email.id }
         listStack.removeArrangedSubview(card)
         card.removeFromSuperview()
 
@@ -276,7 +323,9 @@ private final class UnreadListViewController: NSViewController {
         if cards.isEmpty {
             onBecameEmpty?()
         } else {
-            updatePreferredSize()
+            let newSize = layoutDocumentAndMeasurePopoverSize()
+            preferredContentSize = newSize
+            onPreferredSizeChange?(newSize)
         }
     }
 
@@ -286,21 +335,24 @@ private final class UnreadListViewController: NSViewController {
             card.removeFromSuperview()
         }
         cards.removeAll()
+        displayedIds.removeAll()
     }
 
-    private func updatePreferredSize() {
-        view.layoutSubtreeIfNeeded()
-        let contentHeight: CGFloat
+    private func layoutDocumentAndMeasurePopoverSize() -> NSSize {
         if cards.isEmpty {
-            contentHeight = 110
-        } else {
-            // Estimate clean height from rendered stack + vertical padding.
-            let stackHeight = listStack.fittingSize.height
-            let estimated = stackHeight > 10 ? stackHeight + 20 : CGFloat(cards.count) * 124 + 20
-            contentHeight = estimated
+            documentView.frame = NSRect(x: 0, y: 0, width: Self.popoverWidth, height: 100)
+            return NSSize(width: Self.popoverWidth, height: 150)
         }
-        let totalHeight = min(Self.maxHeight, max(126, Self.headerHeight + contentHeight))
-        onPreferredSizeChange?(NSSize(width: Self.popoverWidth, height: totalHeight))
+
+        // Measure the exact height of all cards at our fixed 370pt card width without touching root's frame.
+        listStack.layoutSubtreeIfNeeded()
+        let stackHeight = listStack.fittingSize.height
+        let docHeight = max(1, stackHeight + Self.verticalPadding * 2)
+        documentView.frame = NSRect(x: 0, y: 0, width: Self.popoverWidth, height: docHeight)
+        documentView.layoutSubtreeIfNeeded()
+
+        let totalHeight = min(Self.maxHeight, max(136, Self.headerHeight + docHeight))
+        return NSSize(width: Self.popoverWidth, height: totalHeight)
     }
 
     private func buildUI(in root: NSView) {
@@ -338,10 +390,14 @@ private final class UnreadListViewController: NSViewController {
         scrollView.translatesAutoresizingMaskIntoConstraints = false
         scrollView.drawsBackground = false
         scrollView.hasVerticalScroller = true
+        scrollView.hasHorizontalScroller = false
         scrollView.autohidesScrollers = true
+        scrollView.scrollerStyle = .overlay
         scrollView.borderType = .noBorder
 
-        documentView.translatesAutoresizingMaskIntoConstraints = false
+        // Use frame-based width tracking on documentView to avoid NSClipView Auto Layout conflicts.
+        documentView.frame = NSRect(x: 0, y: 0, width: Self.popoverWidth, height: 100)
+        documentView.autoresizingMask = [.width]
         scrollView.documentView = documentView
 
         listStack.translatesAutoresizingMaskIntoConstraints = false
@@ -387,14 +443,9 @@ private final class UnreadListViewController: NSViewController {
             scrollView.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             scrollView.bottomAnchor.constraint(equalTo: root.bottomAnchor),
 
-            documentView.topAnchor.constraint(equalTo: scrollView.contentView.topAnchor),
-            documentView.leadingAnchor.constraint(equalTo: scrollView.contentView.leadingAnchor),
-            documentView.trailingAnchor.constraint(equalTo: scrollView.contentView.trailingAnchor),
-
-            listStack.topAnchor.constraint(equalTo: documentView.topAnchor, constant: 10),
+            listStack.topAnchor.constraint(equalTo: documentView.topAnchor, constant: Self.verticalPadding),
             listStack.leadingAnchor.constraint(equalTo: documentView.leadingAnchor, constant: 10),
-            listStack.trailingAnchor.constraint(equalTo: documentView.trailingAnchor, constant: -10),
-            listStack.bottomAnchor.constraint(equalTo: documentView.bottomAnchor, constant: -10),
+            listStack.widthAnchor.constraint(equalToConstant: UnreadEmailCardView.cardWidth),
 
             emptyLabel.centerXAnchor.constraint(equalTo: scrollView.centerXAnchor),
             emptyLabel.centerYAnchor.constraint(equalTo: scrollView.centerYAnchor),
@@ -445,7 +496,8 @@ final class UnreadPopoverController: NSObject, NSPopoverDelegate {
             self?.close()
         }
         contentVC.onPreferredSizeChange = { [weak self] size in
-            self?.popover.contentSize = size
+            guard let self, self.popover.contentSize != size else { return }
+            self.popover.contentSize = size
         }
     }
 
@@ -455,9 +507,12 @@ final class UnreadPopoverController: NSObject, NSPopoverDelegate {
             return
         }
 
-        // Ensure the view is loaded before updating contents.
-        _ = contentVC.view
-        contentVC.showLoading(expectedCount: expectedCount)
+        // Pre-populate cached emails and set the exact final popover size BEFORE showing to avoid jumps.
+        let initialSize = contentVC.prepareBeforeShow(
+            cachedEmails: monitor.cachedUnreadEmails,
+            expectedCount: expectedCount
+        )
+        popover.contentSize = initialSize
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
         installOutsideClickMonitor()
@@ -468,7 +523,7 @@ final class UnreadPopoverController: NSObject, NSPopoverDelegate {
             do {
                 let result = try await monitor.fetchAllUnreadPreviews()
                 guard !Task.isCancelled else { return }
-                self.contentVC.updateEmails(result.emails)
+                self.contentVC.finishRefresh(with: result.emails)
             } catch {
                 guard !Task.isCancelled else { return }
                 self.contentVC.showError(error.localizedDescription)
