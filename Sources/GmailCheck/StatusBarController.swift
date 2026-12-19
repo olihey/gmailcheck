@@ -137,6 +137,15 @@ final class StatusBarController: NSObject {
         return menu
     }
 
+    func showContextMenu() {
+        onWillShowContextMenu?()
+        let menu = buildContextMenu()
+        statusItem.menu = menu
+        statusItem.button?.performClick(nil)
+        // Clear menu immediately afterwards so future clicks hit our action handler.
+        statusItem.menu = nil
+    }
+
     @objc private func handleStatusBarClick(_ sender: NSStatusBarButton) {
         guard let event = NSApp.currentEvent else {
             onLeftClick?()
@@ -147,12 +156,7 @@ final class StatusBarController: NSObject {
             || (event.type == .leftMouseUp && event.modifierFlags.contains(.control))
 
         if isRightClick {
-            onWillShowContextMenu?()
-            let menu = buildContextMenu()
-            statusItem.menu = menu
-            statusItem.button?.performClick(nil)
-            // Clear menu immediately afterwards so left-clicks continue hitting our action handler.
-            statusItem.menu = nil
+            showContextMenu()
         } else {
             onLeftClick?()
         }

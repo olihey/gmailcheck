@@ -129,11 +129,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let button = statusBar.button {
                 unreadPopover.toggle(relativeTo: button, monitor: monitor, expectedCount: unreadCount)
             } else {
-                openGmailInBrowser()
+                statusBar.showContextMenu()
             }
         case .active, .syncing:
             unreadPopover.close()
-            openGmailInBrowser()
+            statusBar.showContextMenu()
         case .signedOut, .error:
             unreadPopover.close()
             setupWindow?.show()
