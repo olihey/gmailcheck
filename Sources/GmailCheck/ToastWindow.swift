@@ -10,7 +10,7 @@ final class ToastPanel: NSPanel {
 
 /// Interactive preview area (sender + subject + snippet) that opens the email in the browser on click.
 @MainActor
-private final class ClickablePreviewArea: NSView {
+final class ClickablePreviewArea: NSView {
     var onClick: (() -> Void)?
     private var trackingArea: NSTrackingArea?
     private var isHovered = false {
@@ -67,9 +67,9 @@ private final class ClickablePreviewArea: NSView {
     }
 }
 
-/// Subtle native macOS hover button used in the toast action bar.
+/// Subtle native macOS hover button used in the toast and unread popover action bars.
 @MainActor
-private final class ToastActionButton: NSButton {
+final class ToastActionButton: NSButton {
     private let isDestructive: Bool
     private var trackingArea: NSTrackingArea?
     private var isHovered = false {
@@ -418,7 +418,7 @@ final class ToastController: NSObject {
         }
     }
 
-    private static func relativeTimeString(for date: Date) -> String {
+    static func relativeTimeString(for date: Date) -> String {
         let delta = max(0, Date().timeIntervalSince(date))
         if delta < 60 { return "now" }
         if delta < 3600 { return "\(Int(delta / 60))m ago" }

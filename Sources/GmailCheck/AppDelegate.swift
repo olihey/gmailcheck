@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var monitor = MailMonitor(oauth: oauth, gmail: gmail, pollIntervalSeconds: 30)
     private lazy var statusBar = StatusBarController()
     private let toastManager = ToastManager()
+    private let unreadPopover = UnreadPopoverController()
     private var setupWindow: SetupWindowController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -33,6 +34,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusBar.onLeftClick = { [weak self] in
             self?.handleStatusBarLeftClick()
         }
+        statusBar.onWillShowContextMenu = { [weak self] in
+            self?.unreadPopover.close()
+        }
         statusBar.onCheckNow = { [weak self] in
             Task { await self?.monitor.checkNow() }
         }
@@ -44,6 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         statusBar.onSignOut = { [weak self] in
             Task { @MainActor in
+                self?.unreadPopover.close()
                 try? await self?.oauth.signOut(keepConfig: true)
                 self?.monitor.stop()
                 self?.monitor.resetBaseline()
@@ -65,6 +70,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             // Sample preview toasts are local-only; real emails call the Gmail API.
             if email.id.hasPrefix("sample-") { return }
+            try await self.monitor.performAction(action, on: email)
+        }
+
+        unreadPopover.onOpenGmail = { [weak self] in
+            self?.openGmailInBrowser()
+        }
+        unreadPopover.onOpenEmail = { email in
+            NSWorkspace.shared.open(email.gmailWebURL)
+        }
+        unreadPopover.onAction = { [weak self] action, email in
+            guard let self else { return }
             try await self.monitor.performAction(action, on: email)
         }
 
@@ -109,9 +125,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func handleStatusBarLeftClick() {
         switch monitor.currentState {
+        case .active(_, let unreadCount) where unreadCount > 0:
+            if let button = statusBar.button {
+                unreadPopover.toggle(relativeTo: button, monitor: monitor, expectedCount: unreadCount)
+            } else {
+                openGmailInBrowser()
+            }
         case .active, .syncing:
+            unreadPopover.close()
             openGmailInBrowser()
         case .signedOut, .error:
+            unreadPopover.close()
             setupWindow?.show()
         }
     }

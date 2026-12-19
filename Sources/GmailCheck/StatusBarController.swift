@@ -6,7 +6,10 @@ import Foundation
 final class StatusBarController: NSObject {
     private let statusItem: NSStatusItem
 
+    var button: NSStatusBarButton? { statusItem.button }
+
     var onLeftClick: (() -> Void)?
+    var onWillShowContextMenu: (() -> Void)?
     var onCheckNow: (() -> Void)?
     var onOpenGmail: (() -> Void)?
     var onOpenSettings: (() -> Void)?
@@ -144,6 +147,7 @@ final class StatusBarController: NSObject {
             || (event.type == .leftMouseUp && event.modifierFlags.contains(.control))
 
         if isRightClick {
+            onWillShowContextMenu?()
             let menu = buildContextMenu()
             statusItem.menu = menu
             statusItem.button?.performClick(nil)

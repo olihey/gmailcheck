@@ -57,6 +57,74 @@ actor GmailClient {
         )
     }
 
+    func fetchAllUnreadInboxIds(limit: Int = 100) async throws -> [String] {
+        struct MessagesListResponse: Decodable {
+            struct MessageRef: Decodable {
+                let id: String
+            }
+            let messages: [MessageRef]?
+            let nextPageToken: String?
+        }
+
+        var collected: [String] = []
+        var pageToken: String?
+
+        while collected.count < limit {
+            let remaining = min(50, limit - collected.count)
+            var query: [URLQueryItem] = [
+                URLQueryItem(name: "labelIds", value: "INBOX"),
+                URLQueryItem(name: "labelIds", value: "UNREAD"),
+                URLQueryItem(name: "maxResults", value: String(remaining))
+            ]
+            if let pageToken {
+                query.append(URLQueryItem(name: "pageToken", value: pageToken))
+            }
+            let data = try await authorizedRequest(path: "/messages", queryItems: query)
+            let response = try JSONDecoder().decode(MessagesListResponse.self, from: data)
+            let pageIds = (response.messages ?? []).map(\.id)
+            collected.append(contentsOf: pageIds)
+            guard let next = response.nextPageToken, !pageIds.isEmpty else { break }
+            pageToken = next
+        }
+        return collected
+    }
+
+    /// Fetches metadata previews concurrently (bounded) while preserving the input order.
+    func fetchMessagePreviews(ids: [String], maxConcurrency: Int = 8) async -> [EmailPreview] {
+        guard !ids.isEmpty else { return [] }
+        let limit = max(1, maxConcurrency)
+        var resultsById: [String: EmailPreview] = [:]
+
+        await withTaskGroup(of: (String, EmailPreview?).self) { group in
+            var nextIndex = 0
+            let initialCount = min(limit, ids.count)
+            while nextIndex < initialCount {
+                let id = ids[nextIndex]
+                nextIndex += 1
+                group.addTask { [self] in
+                    let preview = try? await self.fetchMessagePreview(id: id)
+                    return (id, preview)
+                }
+            }
+
+            while let (id, preview) = await group.next() {
+                if let preview {
+                    resultsById[id] = preview
+                }
+                if nextIndex < ids.count {
+                    let nextId = ids[nextIndex]
+                    nextIndex += 1
+                    group.addTask { [self] in
+                        let preview = try? await self.fetchMessagePreview(id: nextId)
+                        return (nextId, preview)
+                    }
+                }
+            }
+        }
+
+        return ids.compactMap { resultsById[$0] }
+    }
+
     func fetchMessagePreview(id: String) async throws -> EmailPreview {
         struct MessageResponse: Decodable {
             struct Payload: Decodable {
