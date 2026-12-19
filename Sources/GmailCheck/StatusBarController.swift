@@ -14,6 +14,8 @@ final class StatusBarController: NSObject {
     var onOpenGmail: (() -> Void)?
     var onOpenSettings: (() -> Void)?
     var onSignOut: (() -> Void)?
+    var onToggleOpenAtLogin: (() -> Void)?
+    var isOpenAtLoginEnabled: (() -> Bool)?
     var onQuit: (() -> Void)?
 
     private var currentState: MailMonitor.State = .signedOut
@@ -130,6 +132,13 @@ final class StatusBarController: NSObject {
 
         menu.addItem(.separator())
 
+        let loginItem = NSMenuItem(title: "Open at Login", action: #selector(menuToggleOpenAtLogin), keyEquivalent: "")
+        loginItem.target = self
+        loginItem.state = (isOpenAtLoginEnabled?() == true) ? .on : .off
+        menu.addItem(loginItem)
+
+        menu.addItem(.separator())
+
         let quitItem = NSMenuItem(title: "Quit GmailCheck", action: #selector(menuQuit), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
@@ -166,5 +175,6 @@ final class StatusBarController: NSObject {
     @objc private func menuOpenGmail() { onOpenGmail?() }
     @objc private func menuOpenSettings() { onOpenSettings?() }
     @objc private func menuSignOut() { onSignOut?() }
+    @objc private func menuToggleOpenAtLogin() { onToggleOpenAtLogin?() }
     @objc private func menuQuit() { onQuit?() }
 }

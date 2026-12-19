@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import ServiceManagement
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -55,6 +56,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.statusBar.update(state: .signedOut)
                 self?.setupWindow?.refreshState()
             }
+        }
+        statusBar.isOpenAtLoginEnabled = {
+            SMAppService.mainApp.status == .enabled
+        }
+        statusBar.onToggleOpenAtLogin = { [weak self] in
+            self?.toggleOpenAtLogin()
         }
         statusBar.onQuit = {
             NSApp.terminate(nil)
@@ -137,6 +144,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .signedOut, .error:
             unreadPopover.close()
             setupWindow?.show()
+        }
+    }
+
+    private func toggleOpenAtLogin() {
+        let service = SMAppService.mainApp
+        do {
+            if service.status == .enabled {
+                try service.unregister()
+            } else {
+                try service.register()
+            }
+        } catch {
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = "Could not update Open at Login"
+            alert.informativeText = "\(error.localizedDescription)\n\nMake sure GmailCheck is launched from /Applications/GmailCheck.app."
+            alert.addButton(withTitle: "OK")
+            NSApp.activate(ignoringOtherApps: true)
+            alert.runModal()
         }
     }
 
