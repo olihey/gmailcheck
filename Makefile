@@ -15,7 +15,9 @@ app: build
 	@cp "$(BINARY_RELEASE)" "$(APP_BUNDLE)/Contents/MacOS/$(APP_NAME)"
 	@strip -x "$(APP_BUNDLE)/Contents/MacOS/$(APP_NAME)"
 	@cp Resources/Info.plist "$(APP_BUNDLE)/Contents/Info.plist"
+	@cp Resources/AppIcon.icns "$(APP_BUNDLE)/Contents/Resources/AppIcon.icns"
 	@codesign --force --deep --sign - "$(APP_BUNDLE)"
+	@touch "$(APP_BUNDLE)"
 	@echo "Built $(APP_BUNDLE) ($$(du -sh "$(APP_BUNDLE)" | cut -f1))"
 
 run: app
