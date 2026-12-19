@@ -201,6 +201,8 @@ final class ToastController: NSObject {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
         panel.hidesOnDeactivate = false
         panel.isMovableByWindowBackground = false
+        panel.minSize = NSSize(width: Self.toastWidth, height: Self.toastHeight)
+        panel.maxSize = NSSize(width: Self.toastWidth, height: Self.toastHeight)
         panel.contentView = buildContentView(frame: frame)
     }
 
@@ -270,13 +272,16 @@ final class ToastController: NSObject {
         senderLabel.translatesAutoresizingMaskIntoConstraints = false
         senderLabel.font = NSFont.systemFont(ofSize: 13, weight: .semibold)
         senderLabel.textColor = .labelColor
+        senderLabel.usesSingleLineMode = true
         senderLabel.lineBreakMode = .byTruncatingTail
+        senderLabel.cell?.truncatesLastVisibleLine = true
         senderLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         let timeLabel = NSTextField(labelWithString: Self.relativeTimeString(for: email.receivedAt))
         timeLabel.translatesAutoresizingMaskIntoConstraints = false
         timeLabel.font = NSFont.systemFont(ofSize: 11, weight: .regular)
         timeLabel.textColor = .tertiaryLabelColor
+        timeLabel.usesSingleLineMode = true
         timeLabel.setContentHuggingPriority(.required, for: .horizontal)
         timeLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
 
@@ -284,8 +289,11 @@ final class ToastController: NSObject {
         subjectLabel.translatesAutoresizingMaskIntoConstraints = false
         subjectLabel.font = NSFont.systemFont(ofSize: 12.5, weight: .medium)
         subjectLabel.textColor = .labelColor
+        subjectLabel.usesSingleLineMode = true
         subjectLabel.lineBreakMode = .byTruncatingTail
         subjectLabel.maximumNumberOfLines = 1
+        subjectLabel.cell?.truncatesLastVisibleLine = true
+        subjectLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         let snippetText = email.snippet.isEmpty ? email.senderEmail : email.snippet
         let snippetLabel = NSTextField(wrappingLabelWithString: snippetText)
@@ -294,6 +302,10 @@ final class ToastController: NSObject {
         snippetLabel.textColor = .secondaryLabelColor
         snippetLabel.lineBreakMode = .byTruncatingTail
         snippetLabel.maximumNumberOfLines = 2
+        snippetLabel.cell?.truncatesLastVisibleLine = true
+        // 376 toast width - (6+6 preview inset) - (8+8 label inset) = 348
+        snippetLabel.preferredMaxLayoutWidth = Self.toastWidth - 28
+        snippetLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         self.statusLabel = snippetLabel
 
         previewArea.addSubview(iconView)
