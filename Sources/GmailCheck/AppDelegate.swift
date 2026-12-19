@@ -102,6 +102,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         monitor.stop()
     }
 
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        setupWindow?.show()
+        return true
+    }
+
     private func handleStatusBarLeftClick() {
         switch monitor.currentState {
         case .active, .syncing:

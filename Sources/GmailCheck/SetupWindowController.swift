@@ -41,6 +41,7 @@ final class SetupWindowController: NSWindowController {
         )
         window.title = "GmailCheck"
         window.isReleasedWhenClosed = false
+        window.collectionBehavior = [.moveToActiveSpace]
         window.center()
 
         super.init(window: window)
@@ -51,8 +52,10 @@ final class SetupWindowController: NSWindowController {
 
     func show() {
         refreshState()
+        window?.center()
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
+        window?.orderFrontRegardless()
     }
 
     func refreshState() {
