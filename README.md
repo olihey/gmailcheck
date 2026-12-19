@@ -1,0 +1,47 @@
+# GmailCheck
+
+A tiny, native macOS menubar notifier for Gmail written in pure Swift and AppKit with zero third-party dependencies.
+
+## Features
+
+- **Native macOS floating toast** when new unread mail arrives, showing sender, subject, and preview snippet.
+- **One-click actions** directly on the toast: **Archive**, **Mark Read**, **Delete** (moves to Trash), and **Dismiss**.
+- **Click the preview** to open the email directly in your default browser.
+- **Menubar icon with unread count**; **left-click** to open Gmail, **right-click** for the menu (Check Now, Open Gmail, Account & Settings, Sign Out, Quit).
+- **Secure OAuth 2.0 (PKCE)** via your default browser, storing credentials and tokens in the **macOS Keychain**.
+
+## Google OAuth 2.0 Setup (One-Time)
+
+1. Open [Google Cloud Console](https://console.cloud.google.com/) and create a free project (or reuse an existing one).
+2. Enable the **Gmail API** (**APIs & Services → Library → Gmail API → Enable**).
+3. Configure the **OAuth consent screen**:
+   - Choose **External** (or **Internal** if using Google Workspace).
+   - Add your Gmail address under **Test users** (for External apps in Testing mode).
+4. Create credentials (**APIs & Services → Credentials → Create Credentials → OAuth client ID**):
+   - Application type: **Desktop app**.
+   - Click **Download JSON** (`credentials.json`).
+5. Launch **GmailCheck**, click **Import credentials.json…**, and click **Sign in with Google**.
+
+> **Note:** For personal `@gmail.com` accounts in Google Cloud's *Testing* publishing status, Google expires refresh tokens after 7 days; clicking **Re-authenticate** refreshes your session in a few seconds.
+
+## Build & Run
+
+Requires macOS 13+ and Swift 6 (Xcode Command Line Tools).
+
+```sh
+# Build tiny optimized GmailCheck.app bundle
+make app
+
+# Launch the app
+make run
+
+# Optional: copy to /Applications
+make install
+
+# Run unit tests
+make test
+```
+
+## License
+
+BSD 3-Clause License — see [LICENSE](LICENSE).
