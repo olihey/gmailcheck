@@ -19,6 +19,10 @@ final class SetupWindowController: NSWindowController {
     private let importButton = NSButton()
     private let testToastButton = NSButton()
     private let spinner = NSProgressIndicator()
+    private let hideIconCheckbox = NSButton()
+
+    var isHideIconEnabled: (() -> Bool)?
+    var onSetHideIcon: ((Bool) -> Void)?
 
     private var signInTask: Task<Void, Never>?
 
@@ -34,7 +38,7 @@ final class SetupWindowController: NSWindowController {
         self.onTestToast = onTestToast
 
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 470, height: 318),
+            contentRect: NSRect(x: 0, y: 0, width: 470, height: 382),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -59,6 +63,7 @@ final class SetupWindowController: NSWindowController {
     }
 
     func refreshState() {
+        hideIconCheckbox.state = (isHideIconEnabled?() == true) ? .on : .off
         Task { @MainActor in
             let config = await oauth.currentConfig
             let isSignedIn = await oauth.isSignedIn
@@ -162,6 +167,20 @@ final class SetupWindowController: NSWindowController {
         spinner.controlSize = .small
         spinner.isDisplayedWhenStopped = false
 
+        hideIconCheckbox.translatesAutoresizingMaskIntoConstraints = false
+        hideIconCheckbox.setButtonType(.switch)
+        hideIconCheckbox.title = "Hide menubar icon when there is no unread mail"
+        hideIconCheckbox.font = NSFont.systemFont(ofSize: 12.5)
+        hideIconCheckbox.target = self
+        hideIconCheckbox.action = #selector(handleToggleHideIcon)
+
+        let hideIconHint = NSTextField(wrappingLabelWithString:
+            "While the icon is hidden, open GmailCheck again from Finder or Spotlight to return to this window."
+        )
+        hideIconHint.translatesAutoresizingMaskIntoConstraints = false
+        hideIconHint.font = NSFont.systemFont(ofSize: 11.5)
+        hideIconHint.textColor = .secondaryLabelColor
+
         let divider = NSBox()
         divider.translatesAutoresizingMaskIntoConstraints = false
         divider.boxType = .separator
@@ -169,7 +188,7 @@ final class SetupWindowController: NSWindowController {
         [
             titleLabel, statusDot, statusLabel, hintLabel,
             clientIdTitle, clientIdField, clientSecretTitle, clientSecretField,
-            importButton, divider, testToastButton, spinner, signOutButton, signInButton
+            importButton, divider, hideIconCheckbox, hideIconHint, testToastButton, spinner, signOutButton, signInButton
         ].forEach { contentView.addSubview($0) }
 
         NSLayoutConstraint.activate([
@@ -212,7 +231,14 @@ final class SetupWindowController: NSWindowController {
             divider.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 20),
             divider.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -20),
 
-            testToastButton.topAnchor.constraint(equalTo: divider.bottomAnchor, constant: 14),
+            hideIconCheckbox.topAnchor.constraint(equalTo: divider.bottomAnchor, constant: 14),
+            hideIconCheckbox.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 20),
+
+            hideIconHint.topAnchor.constraint(equalTo: hideIconCheckbox.bottomAnchor, constant: 4),
+            hideIconHint.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 38),
+            hideIconHint.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -20),
+
+            testToastButton.topAnchor.constraint(equalTo: hideIconHint.bottomAnchor, constant: 14),
             testToastButton.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 20),
             testToastButton.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -16),
 
@@ -303,6 +329,10 @@ final class SetupWindowController: NSWindowController {
             onSignedOut()
             refreshState()
         }
+    }
+
+    @objc private func handleToggleHideIcon() {
+        onSetHideIcon?(hideIconCheckbox.state == .on)
     }
 
     @objc private func handleTestToast() {
