@@ -56,3 +56,16 @@ import Testing
     #expect(config.clientId == "12345.apps.googleusercontent.com")
     #expect(config.clientSecret == "GOCSPX-secret")
 }
+
+@Test func iconHidesOnlyWhenEnabledAndInboxHasNoUnreadMail() {
+    let empty = MailMonitor.State.active(email: "me@gmail.com", unreadCount: 0)
+    let unread = MailMonitor.State.active(email: "me@gmail.com", unreadCount: 2)
+
+    #expect(!StatusBarController.shouldShowIcon(for: empty, hidesWhenNoMail: true))
+    #expect(StatusBarController.shouldShowIcon(for: empty, hidesWhenNoMail: false))
+    #expect(StatusBarController.shouldShowIcon(for: unread, hidesWhenNoMail: true))
+
+    for state in [MailMonitor.State.signedOut, .syncing, .error("offline")] {
+        #expect(StatusBarController.shouldShowIcon(for: state, hidesWhenNoMail: true))
+    }
+}

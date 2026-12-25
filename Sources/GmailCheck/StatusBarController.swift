@@ -4,6 +4,8 @@ import Foundation
 /// Menubar status item displaying the mail icon and unread message count, with right-click context menu.
 @MainActor
 final class StatusBarController: NSObject {
+    private static let hideWhenNoMailKey = "hideIconWhenNoUnreadMail"
+
     private let statusItem: NSStatusItem
 
     var button: NSStatusBarButton? { statusItem.button }
@@ -16,9 +18,24 @@ final class StatusBarController: NSObject {
     var onSignOut: (() -> Void)?
     var onToggleOpenAtLogin: (() -> Void)?
     var isOpenAtLoginEnabled: (() -> Bool)?
+    var onToggleHideWhenNoMail: (() -> Void)?
     var onQuit: (() -> Void)?
 
     private var currentState: MailMonitor.State = .signedOut
+
+    /// User preference: remove the icon from the menubar while there is no unread mail.
+    var hidesWhenNoMail: Bool {
+        get { UserDefaults.standard.bool(forKey: Self.hideWhenNoMailKey) }
+        set {
+            UserDefaults.standard.set(newValue, forKey: Self.hideWhenNoMailKey)
+            updateVisibility()
+        }
+    }
+
+    /// While the popover is open the icon must stay put, because the popover is anchored to it.
+    var isPopoverOpen = false {
+        didSet { updateVisibility() }
+    }
 
     override init() {
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -33,8 +50,25 @@ final class StatusBarController: NSObject {
         update(state: .signedOut)
     }
 
+    /// Only a confirmed empty inbox hides the icon; sign-in prompts and errors always stay visible.
+    nonisolated static func shouldShowIcon(for state: MailMonitor.State, hidesWhenNoMail: Bool) -> Bool {
+        if hidesWhenNoMail, case .active(_, let unreadCount) = state {
+            return unreadCount > 0
+        }
+        return true
+    }
+
+    private func updateVisibility() {
+        let shouldShow = isPopoverOpen
+            || Self.shouldShowIcon(for: currentState, hidesWhenNoMail: hidesWhenNoMail)
+        if statusItem.isVisible != shouldShow {
+            statusItem.isVisible = shouldShow
+        }
+    }
+
     func update(state: MailMonitor.State) {
         currentState = state
+        updateVisibility()
         guard let button = statusItem.button else { return }
 
         let symbolName: String
@@ -137,6 +171,16 @@ final class StatusBarController: NSObject {
         loginItem.state = (isOpenAtLoginEnabled?() == true) ? .on : .off
         menu.addItem(loginItem)
 
+        let hideItem = NSMenuItem(
+            title: "Hide Icon When No Unread Mail",
+            action: #selector(menuToggleHideWhenNoMail),
+            keyEquivalent: ""
+        )
+        hideItem.target = self
+        hideItem.state = hidesWhenNoMail ? .on : .off
+        hideItem.toolTip = "While the icon is hidden, open GmailCheck again to show its settings."
+        menu.addItem(hideItem)
+
         menu.addItem(.separator())
 
         let quitItem = NSMenuItem(title: "Quit GmailCheck", action: #selector(menuQuit), keyEquivalent: "q")
@@ -176,5 +220,6 @@ final class StatusBarController: NSObject {
     @objc private func menuOpenSettings() { onOpenSettings?() }
     @objc private func menuSignOut() { onSignOut?() }
     @objc private func menuToggleOpenAtLogin() { onToggleOpenAtLogin?() }
+    @objc private func menuToggleHideWhenNoMail() { onToggleHideWhenNoMail?() }
     @objc private func menuQuit() { onQuit?() }
 }

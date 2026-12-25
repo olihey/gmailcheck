@@ -471,6 +471,8 @@ final class UnreadPopoverController: NSObject, NSPopoverDelegate {
     var onOpenEmail: ((EmailPreview) -> Void)?
     var onAction: ((EmailToastAction, EmailPreview) async throws -> Void)?
 
+    var onDidClose: (() -> Void)?
+
     var isShown: Bool { popover.isShown }
 
     override init() {
@@ -544,6 +546,7 @@ final class UnreadPopoverController: NSObject, NSPopoverDelegate {
         loadTask?.cancel()
         loadTask = nil
         removeOutsideClickMonitor()
+        onDidClose?()
     }
 
     private func installOutsideClickMonitor() {

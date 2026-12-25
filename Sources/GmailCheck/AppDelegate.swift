@@ -32,6 +32,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         )
 
+        setupWindow?.isHideIconEnabled = { [weak self] in
+            self?.statusBar.hidesWhenNoMail ?? false
+        }
+        setupWindow?.onSetHideIcon = { [weak self] hide in
+            self?.statusBar.hidesWhenNoMail = hide
+        }
+
         statusBar.onLeftClick = { [weak self] in
             self?.handleStatusBarLeftClick()
         }
@@ -63,6 +70,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusBar.onToggleOpenAtLogin = { [weak self] in
             self?.toggleOpenAtLogin()
         }
+        statusBar.onToggleHideWhenNoMail = { [weak self] in
+            guard let self else { return }
+            self.statusBar.hidesWhenNoMail.toggle()
+            self.setupWindow?.refreshState()
+        }
         statusBar.onQuit = {
             NSApp.terminate(nil)
         }
@@ -80,6 +92,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             try await self.monitor.performAction(action, on: email)
         }
 
+        unreadPopover.onDidClose = { [weak self] in
+            self?.statusBar.isPopoverOpen = false
+        }
         unreadPopover.onOpenGmail = { [weak self] in
             self?.openGmailInBrowser()
         }
@@ -135,6 +150,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .active(_, let unreadCount) where unreadCount > 0:
             if let button = statusBar.button {
                 unreadPopover.toggle(relativeTo: button, monitor: monitor, expectedCount: unreadCount)
+                statusBar.isPopoverOpen = unreadPopover.isShown
             } else {
                 statusBar.showContextMenu()
             }

@@ -11,6 +11,7 @@ A tiny, native macOS menubar notifier for Gmail written in pure Swift and AppKit
   - **Left-click** when unread emails exist opens a native macOS popover listing all unread messages (with Archive, Mark Read, Delete, click-to-open, and an **Open Gmail** button at the top).
   - **Left-click** when there are no unread emails opens the context menu (with **Open Gmail**, **Check Now**, **Account & Settings…**, **Sign Out**, **Open at Login**, and **Quit**).
   - **Right-click** opens the context menu (Check Now, Open Gmail, Account & Settings, Sign Out, Open at Login, Quit).
+- **Optional hidden icon**: turn on **Hide Icon When No Unread Mail** (context menu or settings window) to show the menubar icon only when there is unread mail, or when GmailCheck needs your attention. While it is hidden, open GmailCheck again to reach the settings.
 - **Secure OAuth 2.0 (PKCE)** via your default browser, storing credentials and tokens in the **macOS Keychain**.
 
 ## Google OAuth 2.0 Setup (One-Time)
